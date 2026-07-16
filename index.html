@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>국가별 자원보유량 현황</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome (아이콘용) -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Leaflet.js CSS (실제 세계지도 렌더링용) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    body {
+      background-color: #1a202c; /* Deep Slate Gray */
+      line-height: 1.25; /* 기획서 규격 줄간격 */
+    }
+    /* 지도 영역 스타일 */
+    #map {
+      height: 480px;
+      width: 100%;
+      border-radius: 0.75rem;
+      background-color: #0f172a;
+    }
+    /* Leaflet 커스텀 다크 테마 */
+    .leaflet-tile-container {
+      filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+    }
+    .leaflet-container {
+      background: #0f172a !important;
+    }
+    .gauge-bar {
+      transition: width 1s ease-out;
+    }
+  </style>
+</head>
+<body class="text-gray-100 min-h-screen flex flex-col font-sans">
+
+  <!-- HEADER -->
+  <header class="border-b border-gray-800 bg-[#111827] py-6 px-6 shadow-md">
+    <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+      <div class="flex items-center gap-3">
+        <div class="p-2.5 bg-blue-600 rounded-lg shadow-lg shadow-blue-900/50">
+          <i class="fa-solid fa-earth-americas text-2xl text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-2xl font-black tracking-wider text-blue-400">국가별 자원보유량 현황</h1>
+          <p class="text-xs text-gray-400 font-medium">Global Resource Map: 핵심 광물(리튬, 희토류) 및 안보 비축량 진단</p>
+        </div>
+      </div>
+      <div class="bg-gray-800/80 px-4 py-2 rounded-full border border-gray-700 text-xs text-gray-300">
+        <span class="inline-block w-2.5 h-2.5 rounded-full bg-green-500 animate-pulse mr-2"></span>
+        USGS(미 지질조사국) 및 IEA 실제 공신력 데이터 반영
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTENT -->
+  <main class="flex-grow max-w-7xl w-full mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    
+    <!-- LEFT: INTERACTIVE WORLD MAP (7 cols) -->
+    <section class="lg:col-span-7 bg-[#1e293b] rounded-2xl border border-gray-800 p-6 flex flex-col justify-between shadow-xl">
+      <div>
+        <div class="flex justify-between items-center mb-4">
+          <h2 class="text-lg font-bold text-gray-200 flex items-center gap-2">
+            <i class="fa-solid fa-map-location-dot text-blue-500"></i>
+            실시간 인터랙티브 세계지도
+          </h2>
+          <span class="text-xs text-gray-400">지도를 드래그하고 마커를 클릭해 보세요</span>
+        </div>
+        
+        <!-- Leaflet Map Container -->
+        <div id="map" class="border border-gray-800/80 shadow-inner"></div>
+      </div>
+
+      <!-- MAP LEGEND -->
+      <div class="mt-4 grid grid-cols-2 md:grid-cols-3 gap-3 bg-[#111827] p-3.5 rounded-xl border border-gray-800 text-xs">
+        <div class="flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-blue-500 block"></span>
+          <span class="text-gray-300">소비/비축 중심국 (미·한·일)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-red-500 block"></span>
+          <span class="text-gray-300">중국 (희토류/가공 독점)</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-emerald-500 block"></span>
+          <span class="text-gray-300">자원 강국 (호주·칠레)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: RESOURCE INFO CARD / SIDEBAR (5 cols) -->
+    <section class="lg:col-span-5 flex flex-col gap-6">
+      <div class="bg-[#1e293b] rounded-2xl border border-gray-800 p-6 flex-grow shadow-xl flex flex-col justify-between">
+        
+        <!-- Info Card Header -->
+        <div id="info-card-content">
+          <div class="flex justify-between items-start border-b border-gray-800 pb-4 mb-4">
+            <div>
+              <div class="flex items-center gap-2">
+                <span id="country-flag" class="text-2xl">🇺🇸</span>
+                <h3 id="country-name-ko" class="text-2xl font-black text-white">미국</h3>
+                <span id="country-name-en" class="text-xs bg-gray-800 text-gray-400 px-2 py-0.5 rounded font-mono">USA</span>
+              </div>
+              <p class="text-xs text-blue-400 mt-1"><i class="fa-solid fa-shield-halved mr-1"></i> 국가 자원 보유 및 안보 진단</p>
+            </div>
+            <!-- Vulnerability Badge -->
+            <span id="vulnerability-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-green-500/10 text-green-400 border border-green-500/30">
+              낮음 (에너지 자립국)
+            </span>
+          </div>
+
+          <!-- 1. SPR (Petroleum) -->
+          <div class="mb-4 bg-[#111827] p-4 rounded-xl border border-gray-800">
+            <div class="flex justify-between items-center mb-2">
+              <span class="text-xs text-gray-400 font-bold flex items-center gap-1.5">
+                <i class="fa-solid fa-droplet text-red-400"></i> 전략적 석유 비축량 (SPR)
+              </span>
+              <span id="spr-days" class="text-xs font-bold text-green-400 bg-green-500/10 px-2 py-0.5 rounded">약 140일분 버팀</span>
+            </div>
+            <p id="spr-amount" class="text-base font-black text-gray-100">약 3억 7천만 배럴</p>
+          </div>
+
+          <!-- 2. Lithium Status -->
+          <div class="mb-4 bg-[#111827] p-4 rounded-xl border border-gray-800">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-xs text-gray-400 font-bold flex items-center gap-1.5">
+                <i class="fa-solid fa-battery-three-quarters text-cyan-400"></i> 리튬 (Lithium) 보유 현황
+              </span>
+            </div>
+            <p id="lithium-status" class="text-sm text-gray-200 font-semibold">매장량 약 140만 톤 (USGS)</p>
+          </div>
+
+          <!-- 3. Rare Earth Elements Status -->
+          <div class="mb-4 bg-[#111827] p-4 rounded-xl border border-gray-800">
+            <div class="flex justify-between items-center mb-1">
+              <span class="text-xs text-gray-400 font-bold flex items-center gap-1.5">
+                <i class="fa-solid fa-atom text-purple-400"></i> 희토류 (Rare Earth) 보유 현황
+              </span>
+            </div>
+            <p id="rare-earth-status" class="text-sm text-gray-200 font-semibold">매장량 약 230만 톤 (세계 8위)</p>
+          </div>
+
+          <!-- 4. Supply Chain Vulnerability Gauge -->
+          <div class="mb-5">
+            <div class="flex justify-between items-center text-xs text-gray-400 font-bold mb-2">
+              <span>글로벌 공급망 분쟁 시 안보 취약도</span>
+              <span id="vulnerability-score" class="text-green-400">Low</span>
+            </div>
+            <div class="w-full bg-gray-800 rounded-full h-3 overflow-hidden border border-gray-700">
+              <div id="vulnerability-bar" class="gauge-bar bg-green-500 h-full rounded-full" style="width: 20%"></div>
+            </div>
+          </div>
+
+          <!-- 5. Geopolitical Commentary -->
+          <div class="bg-blue-950/20 border border-blue-900/40 p-4 rounded-xl">
+            <span class="text-xs text-blue-400 font-black block mb-1.5 flex items-center gap-1">
+              <i class="fa-solid fa-circle-info"></i> 지정학적 갈등 맥락 및 평화 메시지
+            </span>
+            <p id="conflict-commentary" class="text-xs text-gray-300 leading-relaxed">
+              미국은 거대한 셰일 혁명으로 석유 자립을 이루었으나, 첨단 배터리 핵심인 리튬과 친환경 산업용 희토류의 가공 공급망은 여전히 다변화가 시급한 상황입니다. 자원 무기화 압박에 맞서 우방국과 청정 동맹을 구축하고 있습니다.
+            </p>
+          </div>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <!-- BOTTOM: PEACE EDUCATION & TAKE ACTION CAMPAIGN -->
+  <section class="max-w-7xl w-full mx-auto p-4 lg:p-6 mt-2">
+    <div class="bg-gradient-to-r from-slate-900 to-blue-950 border border-blue-900/40 rounded-2xl p-6 lg:p-8 shadow-xl">
+      <div class="text-center max-w-2xl mx-auto mb-8">
+        <span class="text-xs font-bold bg-blue-500/10 text-blue-400 px-3 py-1 rounded-full border border-blue-500/20">PEACE CAMPAIGN</span>
+        <h2 class="text-2xl font-black text-white mt-3 mb-2">우리가 할 수 있는 디지털 평화 행동 🕊️</h2>
+        <p class="text-xs text-gray-400">자원의 무기화와 에너지 패권 경쟁을 막는 힘은 우리의 작은 일상적 실천에서 시작됩니다.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <!-- Action 1 -->
+        <div class="bg-slate-900/60 border border-slate-800 p-5 rounded-xl flex gap-4">
+          <div class="text-3xl text-amber-500 shrink-0">
+            <i class="fa-solid fa-leaf"></i>
+          </div>
+          <div>
+            <h4 class="font-bold text-sm text-gray-200 mb-1">분쟁 광물 배제 제품 소비하기</h4>
+            <p class="text-xs text-gray-400 leading-relaxed">아동 노동 착취와 내전 자금으로 쓰이지 않는 <strong>'Conflict-Free(분쟁 광물 미사용)'</strong> 인증 마크나 라벨을 확인하고 구매합니다.</p>
+          </div>
+        </div>
+
+        <!-- Action 2 -->
+        <div class="bg-slate-900/60 border border-slate-800 p-5 rounded-xl flex gap-4">
+          <div class="text-3xl text-green-500 shrink-0">
+            <i class="fa-solid fa-plug-circle-check"></i>
+          </div>
+          <div>
+            <h4 class="font-bold text-sm text-gray-200 mb-1">에너지 감축으로 안보 압박 줄이기</h4>
+            <p class="text-xs text-gray-400 leading-relaxed">개인의 플러그 뽑기, 텀블러 사용 등이 장기적으로 국가의 불필요한 자원 수입 의존도를 낮춰 평화 실현에 기여합니다.</p>
+          </div>
+        </div>
+
+        <!-- Action 3 -->
+        <div class="bg-slate-900/60 border border-slate-800 p-5 rounded-xl flex gap-4">
+          <div class="text-3xl text-blue-500 shrink-0">
+            <i class="fa-solid fa-signature"></i>
+          </div>
+          <div>
+            <h4 class="font-bold text-sm text-gray-200 mb-1">디지털 한 줄 서명운동 참여</h4>
+            <p class="text-xs text-gray-400 leading-relaxed">아래 서명란에 이름을 적어 <strong>"자원이 전쟁의 무기가 아닌 평화의 생존 도구"</strong>가 되도록 청소년 선언에 동참해 주세요.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- SIGNATURE FORM -->
+      <div class="mt-8 pt-6 border-t border-slate-800 max-w-xl mx-auto text-center">
+        <h4 class="text-sm font-bold text-gray-200 mb-3">🖊️ 한 줄 평화 서명 서약서</h4>
+        <div class="flex gap-2">
+          <input type="text" id="signer-name" placeholder="서명인 이름을 입력하세요 (예: 홍길동)" class="bg-[#111827] border border-gray-700 text-xs rounded-lg px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-blue-500 grow">
+          <button onclick="addSignature()" class="bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs px-6 py-3 rounded-lg transition-colors">서명 등록</button>
+        </div>
+        <div id="signature-list" class="mt-4 text-xs text-gray-400 flex flex-wrap justify-center gap-2">
+          <span class="bg-slate-800 px-2 py-1 rounded">🌿 김현우 학생 완료</span>
+          <span class="bg-slate-800 px-2 py-1 rounded">🕊️ 이소민 학생 완료</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="bg-[#0f172a] border-t border-gray-900 py-6 text-center text-xs text-gray-500">
+    <p>© 2026 Global Resource Security Education Project. All Rights Reserved.</p>
+    <p class="mt-1">본 데이터는 국방부, 산업통상자원부, 미국 지질조사국(USGS) 공신 자료를 바탕으로 작성되었습니다.</p>
+  </footer>
+
+  <!-- Leaflet JS (지도를 부리는 스크립트) -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // 국가별 검증된 상세 자원 데이터베이스 (USGS 2025/2026 기준 반영)
+    const countryDatabase = {
+      USA: {
+        flag: "🇺🇸",
+        nameKo: "미국",
+        nameEn: "USA",
+        latlng: [37.0902, -95.7129],
+        sprAmount: "약 3억 7,000만 배럴 (최근 긴급 방출 후 비축량 재확보 중)",
+        sprDays: "약 140일분",
+        lithium: "매장량 약 1,400,000 톤 (염호 및 점토 매장지 보유)",
+        rareEarth: "매장량 약 2,300,000 톤 (마운틴패스 광산 중심 생산)",
+        vulnerabilityBadge: "낮음 (에너지 자립국)",
+        vulnerabilityScore: "Low (에너지 다변화 양호)",
+        vulnerabilityPercent: 20,
+        gaugeColor: "#10b981",
+        commentary: "2022년 우크라이나 전쟁 당시 고유가 억제를 위해 1억 8천만 배럴의 비축유를 방출하는 결단을 내렸습니다. 최근에는 중국 공급망 의존을 줄이기 위해 국내 리튬 광산 개발 및 희토류 정제 시설의 내재화에 박차를 가하고 있습니다."
+      },
+      SouthKorea: {
+        flag: "🇰🇷",
+        nameKo: "대한민국",
+        nameEn: "KOR",
+        latlng: [35.9077, 127.7669],
+        sprAmount: "약 9,600만 배럴 (정부·민간 합산)",
+        sprDays: "약 208일분 (IEA 가이드라인 대폭 상회)",
+        lithium: "자체 매장량 거의 없음 (전량 수입, 호주 및 칠레 등과 유기적 계약 확대)",
+        rareEarth: "자체 매장량 거의 없음 (국내 비축 기지에 핵심 희토류 24종 확보 노력 중)",
+        vulnerabilityBadge: "보통 (수입 의존도 대단히 높음)",
+        vulnerabilityScore: "Medium (공급망 자립화 필요)",
+        vulnerabilityPercent: 65,
+        gaugeColor: "#f59e0b",
+        commentary: "에너지와 정밀 광물의 90% 이상을 수입에 의존하는 자원 취약 국가이지만, 세계 최고 수준의 전략비축유(208일분)를 운용하며 안보 맷집을 유지 중입니다. 배터리 동맹국인 호주, 칠레 등과의 국제 협력이 생존의 핵심 열쇠입니다."
+      },
+      Japan: {
+        flag: "🇯🇵",
+        nameKo: "일본",
+        nameEn: "JPN",
+        latlng: [36.2048, 138.2529],
+        sprAmount: "약 1억 4,000만 배럴 (아시아 최상위 국가 비축)",
+        sprDays: "약 145일분",
+        lithium: "매장량 없음 (해외 지분 참여 위주)",
+        rareEarth: "미나미토리섬 심해 희토류 개발 추진 중 (현재는 전량 수입 의존)",
+        vulnerabilityBadge: "보통 (자구책 마련 우수)",
+        vulnerabilityScore: "Medium (심해 자원 개발 투자 중)",
+        vulnerabilityPercent: 50,
+        gaugeColor: "#f59e0b",
+        commentary: "센카쿠 열도 분쟁 시 발생한 희토류 금수 조치를 계기로 법제화된 희토류 비축 의무 제도를 도입했습니다. 타국의 무기화 압박에 굴하지 않도록 전 방위 자원 다변화 외교를 실천하는 모델 국가입니다."
+      },
+      China: {
+        flag: "🇨🇳",
+        nameKo: "중국",
+        nameEn: "China",
+        latlng: [35.8617, 104.1954],
+        sprAmount: "약 4억~5억 배럴 추정 (국가 기밀로 유동적 관리)",
+        sprDays: "약 80~90일분 추정",
+        lithium: "매장량 약 3,000,000 톤 (세계 4위, 단, 제련 프로세스 글로벌 독점 수준)",
+        rareEarth: "매장량 약 44,000,000 톤 (전 세계 매장량의 약 35%, 전 세계 공급의 70% 이상)",
+        vulnerabilityBadge: "낮음 (공급망 지배력 강력)",
+        vulnerabilityScore: "Low (자원 패권 무기화 가능)",
+        vulnerabilityPercent: 15,
+        gaugeColor: "#ef4444",
+        commentary: "세계 최대 희토류 매장국이자 1위 정제 가공국입니다. 희토류 수출 통제 조치를 통해 자원을 외교적 압박 카드로 빈번히 사용하고 있으며, 이는 특정 국가의 무기화가 어떻게 글로벌 공급망 불안과 갈등을 일으키는지를 대변합니다."
+      },
+      Australia: {
+        flag: "🇦🇺",
+        nameKo: "호주",
+        nameEn: "AUS",
+        latlng: [-25.2744, 133.7751],
+        sprAmount: "약 1,000만 배럴 미만 (IEA 권고치 미달이나 우방국 비축 계약으로 보강)",
+        sprDays: "약 60일분 미만",
+        lithium: "매장량 약 6,200,000 톤 (전 세계 리튬 광석 생산 1위, 매장량 2위)",
+        rareEarth: "매장량 약 4,200,000 톤 (세계 주요 희토류 공급 대안국)",
+        vulnerabilityBadge: "안전 (에너지 자원 수출국)",
+        vulnerabilityScore: "Very Low (공급망 중추 기지)",
+        vulnerabilityPercent: 10,
+        gaugeColor: "#10b981",
+        commentary: "글로벌 공급망에서 중국의 자원 독점력을 견제할 수 있는 가장 신뢰받는 '대안 민주주의 자원국'입니다. 한국과 미국 등 배터리 제조 기술을 가졌으나 원료가 부족한 국가들의 든든한 평화적 파트너 역할을 수행하고 있습니다."
+      },
+      Chile: {
+        flag: "🇨🇱",
+        nameKo: "칠레",
+        nameEn: "CHL",
+        latlng: [-35.6751, -71.543],
+        sprAmount: "자체 원유 생산량 극소량 및 수입 의존",
+        sprDays: "약 40일분 내외",
+        lithium: "매장량 약 9,300,000 톤 (세계 1위의 리튬 소금호수 매장량 보유)",
+        rareEarth: "미미함 (구리 및 기타 비철금속 위주)",
+        vulnerabilityBadge: "낮음 (핵심 광물 최대 보유국)",
+        vulnerabilityScore: "Low (글로벌 기업 러브콜 집중)",
+        vulnerabilityPercent: 18,
+        gaugeColor: "#10b981",
+        commentary: "세계 최대의 리튬 매장지인 '리튬 삼각지대'의 핵심국입니다. 자국의 천연자원을 국유화하고 친환경 공정으로 추출하는 정책을 펼치며, 전 세계 친환경 모빌리티 전환과 에너지 안보 안정화에 지대한 영향력을 발휘하고 있습니다."
+      }
+    };
+
+    // 지도 객체 선언 (Leaflet 사용)
+    let map;
+
+    function initMap() {
+      // 1. 지도 초기화 (세계가 잘 보이는 중심점과 줌 설정)
+      map = L.map('map', {
+        zoomControl: true,
+        minZoom: 1,
+        maxZoom: 6
+      }).setView([15, 10], 2);
+
+      // 2. 다크 모드 스타일의 지도 타일 레이어 추가
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+
+      // 3. 국가 마커 추가 및 클릭 이벤트 연결
+      Object.keys(countryDatabase).forEach(key => {
+        const country = countryDatabase[key];
+        
+        // 커스텀 핀 아이콘 디자인
+        let markerColor = "#3b82f6"; // Blue
+        if (key === 'China') markerColor = "#ef4444"; // Red
+        if (key === 'Australia' || key === 'Chile') markerColor = "#10b981"; // Emerald
+
+        const customIcon = L.divIcon({
+          className: 'custom-div-icon',
+          html: `<div class="flex items-center justify-center w-8 h-8 rounded-full border-2 border-white shadow-lg text-white font-bold" style="background-color: ${markerColor}; transform: scale(1.1);">${country.flag}</div>`,
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+
+        const marker = L.marker(country.latlng, { icon: customIcon }).addTo(map);
+        
+        // 클릭 시 자원 데이터 상세 렌더링 함수 실행
+        marker.on('click', () => {
+          selectCountry(key);
+          map.setView(country.latlng, 4); // 줌인 효과
+        });
+      });
+    }
+
+    // 국가 선택 및 정보 카드 업데이트
+    function selectCountry(countryCode) {
+      const data = countryDatabase[countryCode];
+      if (!data) return;
+
+      document.getElementById('country-flag').innerText = data.flag;
+      document.getElementById('country-name-ko').innerText = data.nameKo;
+      document.getElementById('country-name-en').innerText = data.nameEn;
+      document.getElementById('spr-amount').innerText = data.sprAmount;
+      document.getElementById('spr-days').innerText = data.sprDays + " 버팀";
+      document.getElementById('lithium-status').innerText = data.lithium;
+      document.getElementById('rare-earth-status').innerText = data.rareEarth;
+      document.getElementById('vulnerability-badge').innerText = data.vulnerabilityBadge;
+      document.getElementById('vulnerability-score').innerText = data.vulnerabilityScore;
+      document.getElementById('conflict-commentary').innerText = data.commentary;
+
+      const bar = document.getElementById('vulnerability-bar');
+      const scoreText = document.getElementById('vulnerability-score');
+      const badge = document.getElementById('vulnerability-badge');
+
+      bar.style.width = data.vulnerabilityPercent + "%";
+      bar.style.backgroundColor = data.gaugeColor;
+      scoreText.style.color = data.gaugeColor;
+
+      badge.className = "px-3 py-1 rounded-full text-xs font-bold border";
+      if (data.vulnerabilityBadge.includes("낮음") || data.vulnerabilityBadge.includes("안전")) {
+        badge.classList.add("bg-green-500/10", "text-green-400", "border-green-500/30");
+      } else {
+        badge.classList.add("bg-yellow-500/10", "text-yellow-400", "border-yellow-500/30");
+      }
+    }
+
+    // 디지털 평화 서명 한 줄 등록 기능
+    function addSignature() {
+      const nameInput = document.getElementById('signer-name');
+      const name = nameInput.value.trim();
+      
+      if (!name) {
+        alert("서약할 이름을 입력해 주세요!");
+        return;
+      }
+
+      const list = document.getElementById('signature-list');
+      const newSig = document.createElement('span');
+      newSig.className = "bg-blue-900/50 text-blue-300 border border-blue-800 px-2 py-1 rounded animate-bounce";
+      newSig.innerHTML = `🕊️ ${name} 학생 완료`;
+      
+      list.appendChild(newSig);
+      nameInput.value = ""; // 초기화
+    }
+
+    window.onload = () => {
+      initMap();
+      selectCountry('USA'); // 기본 시작 시 미국 노출
+    };
+  </script>
+</body>
+</html>
